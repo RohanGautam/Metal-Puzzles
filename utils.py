@@ -1,13 +1,13 @@
 import os
 import re
+from pathlib import Path
+from uuid import uuid4
 
 from dataclasses import dataclass
 from typing import List, Tuple, Any
 from collections import Counter
-
-from chalk import *
-from colour import Color
-import chalk
+from math import prod
+from itertools import chain
 
 import mlx.core as mx
 
@@ -35,7 +35,7 @@ class MetalProblem:
     inputs: List[mx.array]
     output_shapes: Tuple[int]
     grid: Tuple[int] = (1,1,1)
-    threadgroup: Tuple[int] = (1,1,1)
+    threadgroup: Tuple[int, int, int] = (1,1,1)
     spec: Any = None
 
     def run_metal(self):
@@ -55,10 +55,8 @@ class MetalProblem:
         return outputs[0]
     
     def score(self, results):
-        total = 0
         full = Counter()
-        for pos, (tt, a, c, out) in results[Coord(0, 0)].items():
-            total += 1
+        for _, _, c, out in chain.from_iterable(group.values() for group in results.values()):
             count = Counter()
             for out, tab in [(False, c2.refs[i]) for i in range(1, c.rounds()) for c2 in c.caches] + [(True, out)]:
                 for inc in tab.incoming:
@@ -82,12 +80,12 @@ class MetalProblem:
         """) 
 
     def run_python(self):
-        if self.threadgroup[0] == 1 and self.threadgroup[1] == 1:
-            self.threadsperblock = Coord(self.grid[0], self.grid[1])
-            self.blockspergrid = Coord(1, 1)
-        else:
-            self.threadsperblock = Coord(self.threadgroup[0], self.threadgroup[1])
-            self.blockspergrid = Coord(self.grid[0] // self.threadgroup[0], self.grid[1] // self.threadgroup[1])
+        if self.grid[2] != 1 or self.threadgroup[2] != 1 or any(
+            grid % group for grid, group in zip(self.grid, self.threadgroup)
+        ):
+            raise ValueError("Diagrams require a 1D or 2D grid of full threadgroups.")
+        self.threadsperblock = Coord(*self.threadgroup[:2])
+        self.blockspergrid = Coord(self.grid[0] // self.threadgroup[0], self.grid[1] // self.threadgroup[1])
 
         self.metalKernel = self.fn(*self.inputs)
         metal_py = convert_source_to_py(self.metalKernel.header + self.metalKernel.source)
@@ -98,24 +96,24 @@ class MetalProblem:
             name = self.metalKernel.input_names[i]
             inputs[name + "_shape"] = curr.shape
             inputs[name + "_ndim"] = curr.ndim
-            inputs[name + "_strides"] = mx.array([curr.shape[0], 1])
+            inputs[name + "_strides"] = tuple(prod(curr.shape[axis + 1:]) for axis in range(curr.ndim))
 
-        globals().update(inputs)
 
         results = {}
         for i, block in self.blockspergrid.enumerate():
             results[block] = {}
             for tt, pos in self.threadsperblock.enumerate():
                 tables = []
-                args = ["a", "b", "c", "d"]
-                for i, inp in enumerate(self.inputs):
-                    globals()[args[i]] = Table(args[i], inp)
-                    tables.append(globals()[args[i]])
+                for name, inp in zip(self.metalKernel.input_names, self.inputs):
+                    table = Table(name, inp)
+                    inputs[name] = table
+                    tables.append(table)
                 out = mx.zeros(self.output_shapes)
                 out = Table("out", out)
-                metal = Metal(block, self.threadsperblock, pos, pos)
+                global_pos = Coord(block.x * self.threadgroup[0] + pos.x, block.y * self.threadgroup[1] + pos.y)
+                metal = Metal(block, self.threadsperblock, pos, global_pos)
 
-                exec(metal_py)
+                exec(metal_py, dict(inputs, metal=metal, out=out))
 
                 metal.finish()
                 results[block][pos] = (tt, tables, metal, out)
@@ -123,8 +121,10 @@ class MetalProblem:
         return results
     
     def show(self):
+        from diagrams import draw_results
+
         results = self.run_python()
-        score = self.score(results)
+        self.score(results)
         return draw_results(results, self.name, self.threadsperblock.x, self.threadsperblock.y)
 
     def check(self):
@@ -134,17 +134,23 @@ class MetalProblem:
             if os.getenv("MTL_CAPTURE_ENABLED") == '1':
                 mx.eval(*self.inputs)
                 
-                traceName = f"custom_kernel_{self.metalKernel.name}.gputrace"
-                mx.metal.start_capture(traceName)
-                for _ in range(2): mx.eval(self.run_metal())
-                mx.metal.stop_capture()
+                trace = Path(f"custom_kernel_{self.metalKernel.name}.gputrace")
+                if trace.exists():
+                    trace = trace.with_stem(f"{trace.stem}_{uuid4().hex}")
+                mx.metal.start_capture(str(trace))
+                try:
+                    for _ in range(2):
+                        mx.eval(self.run_metal())
+                finally:
+                    mx.metal.stop_capture()
+                print(f"GPU capture saved to {trace}")
 
             x = self.run_metal()
             y = self.spec(*self.inputs)
 
             if mx.allclose(x, y): 
                 print("Passed Tests!")
-                return 
+                return True
 
             print("Failed Tests.")
             print("Yours:", x)
@@ -152,6 +158,7 @@ class MetalProblem:
 
         except AssertionError as e:
             print(f"Error: {e}")
+        return False
 
 def convert_source_to_py(source):
     metal_source = preprocess_source(source)
@@ -406,162 +413,3 @@ class Metal:
             return len(self.caches[0].refs)
         else:
             return 0
-
-
-# Some drawing constants
-black = Color("black")
-white = Color("white")
-im = image(
-    "imgs/metal.png", "https://github.com/abeleinin/Metal-Puzzles/blob/main/imgs/metal.png"
-).scale_uniform_to_x(0.9)
-colors = list(Color("red").range_to(Color("blue"), 10))
-
-def table(name, r, c):
-    if r == 0:
-        return concat(
-            [rectangle(1, 1).translate(0, j).named((name, j)) for j in range(c)]
-        ).center_xy()
-    return concat(
-        [
-            rectangle(1, 1).translate(i, j).named((name, i, j))
-            for i in range(r)
-            for j in range(c)
-        ]
-    ).center_xy()
-
-
-def myconnect(diagram, loc, color, con, name1, name2):
-    bb1 = diagram.get_subdiagram_envelope(name1)
-    bb2 = diagram.get_subdiagram_envelope(name2)
-    assert bb1 is not None, f"{name1}: You may be reading/writing from an un'synced array"
-    assert bb2 is not None, f"{name2}: You may be reading/writing from an un'synced array"
-    off = P2(loc[0] - 0.5, loc[1] - 0.5) * 0.85
-    dia = empty()
-    if con:
-        dia += (
-            arc_between(bb1.center - V2(0.5, 0), bb2.center + off, 0)
-            .line_width(0.04)
-            .line_color(color)
-        )
-    dia += place_at(
-        [rectangle(0.95, 0.95).fill_opacity(0).line_color(color).line_width(0.15)],
-        [bb1.center],
-    )
-    dia += place_at(
-        [circle(0.1).line_width(0.04).fill_color(color)], [bb2.center + off]
-    )
-    return dia
-
-def draw_table(tab):
-    t = text(tab.name, 0.5).fill_color(black).line_width(0.0)
-    if len(tab.size) == 1:
-        tab = table(tab.name, 0, *tab.size)
-    else:
-        tab = table(tab.name, *tab.size)
-    tab = tab.line_width(0.05)
-    return tab.beside((t + vstrut(0.5)), -unit_y)
-
-
-def draw_connect(tab, dia, loc2, color, con):
-    return concat(
-        [
-            myconnect(dia, loc2, color, con, (tab.name,) + loc, inp.location)
-            for (loc, val) in tab.incoming
-            for inp in val.inputs
-        ]
-    )
-
-def grid(mat, sep):
-    return vcat([ hcat([y for y in x] , sep) for x in mat], sep )
-
-def draw_base(_, a, c, out):
-    inputs = vcat([draw_table(d) for d in a], 2.0).center_xy()
-    shared_tables = [[draw_table(c2.refs[i]) for i in range(1, c.rounds())] for c2 in c.caches]
-    shareds = grid(shared_tables, 1.0).center_xy()
-    outputs = draw_table(out).center_xy()
-    return hcat([inputs, shareds, outputs], 2.0)
-
-
-def draw_coins(tpbx, tpby):
-    return concat(
-        [
-            (circle(0.5).fill_color(colors[tt]).fill_opacity(0.7) + im).translate(
-                pos.x * 1.1, pos.y * 1.1
-            )
-            for tt, pos in Coord(tpbx, tpby).enumerate()
-        ]
-    )
-    
-
-def label(dia, content):
-    t = vstrut(0.5) / text(content, 0.5).fill_color(black).line_width(0) / vstrut(0.5)
-    dia = dia.center_xy()
-    return (dia + dia.juxtapose(t, -unit_y)).center_xy()
-
-
-def draw_results(results, name, tpbx, tpby, sparse=False):
-    full = empty()
-    threadgroups = []
-    locations = []
-    base = draw_base(*results[Coord(0, 0)][Coord(0, 0)])
-    for threadgroup, inner in results.items():
-        dia = base
-        for pos, (tt, a, c, out) in inner.items():
-            loc = (
-                pos.x / tpbx + (1 / (2 * tpbx)),
-                (pos.y / tpby)
-                + (1 / (2 * tpby)),
-            )
-            color = colors[tt]
-            
-            lines = True
-            if sparse:
-                lines = (pos.x == 0 and pos.y == 0) or (
-                    pos.x == (tpbx - 1)
-                    and pos.y == (tpby - 1)
-                )
-            all_tabs = (
-                a + [c2.refs[i] for i in range(1, c.rounds()) for c2 in c.caches] + [out]
-            )
-            dia = dia + concat(
-                draw_connect(t, dia, loc, color, lines) for t in all_tabs
-            )
-        height = dia.get_envelope().height
-
-        # Label threadgroup and surround
-        if name in ["Map", "Zip", "Guard", "Map 2D", "Broadcast"]:
-            dia = hstrut(1) | (label(dia, "Grid")) | hstrut(1)
-        else:
-            dia = hstrut(1) | (label(dia, f"Threadgroup {threadgroup.x} {threadgroup.y}")) | hstrut(1)
-        dia = dia.center_xy().pad(1.2)
-        env = dia.get_envelope()
-        dia = dia + rectangle(env.width, env.height, 0.5).line_color(
-            Color("grey")
-        ).fill_opacity(0.0)
-
-        
-        threadgroups.append(dia.pad(1.1))
-        locations.append(P2(threadgroup.x, threadgroup.y))
-
-    # Grid threadgroups
-    env = threadgroups[0].get_envelope()
-    offset = V2(env.width, env.height)
-    full = place_at(threadgroups, [offset * l for l in locations])
-
-    coins = draw_coins(tpbx, tpby)
-
-    full = (
-        vstrut(1.5)
-        / text(name, 1)
-        / vstrut(1)
-        / coins.center_xy()
-        / vstrut(1)
-        / full.center_xy()
-    )
-    full = full.pad(1.1).center_xy()
-    env = full.get_envelope()
-    set_svg_height(50 * env.height)
-
-
-    chalk.core.set_svg_output_height(500)
-    return rectangle(env.width, env.height).fill_color(white) + full
