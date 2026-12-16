@@ -1,24 +1,37 @@
 # Metal Puzzles
 
-Port of [srush/GPU-Puzzles](https://github.com/srush/GPU-Puzzles) to [Metal](https://en.wikipedia.org/wiki/Metal_API) using [MLX Custom Kernals](https://ml-explore.github.io/mlx/build/html/dev/custom_metal_kernels.html). Inspired by [@awnihannun](https://x.com/awnihannun/status/1833376670063202536)!
+Port of [srush/GPU-Puzzles](https://github.com/srush/GPU-Puzzles) to [Metal](https://en.wikipedia.org/wiki/Metal_API) using [MLX Custom Kernels](https://ml-explore.github.io/mlx/build/html/dev/custom_metal_kernels.html). Inspired by [@awnihannun](https://x.com/awnihannun/status/1833376670063202536)!
 
 ![Metal Puzzles Logo](./imgs/metal_puzzles.png)
 
 GPUs are crucial in machine learning because they can process data on a massively parallel scale. While it's possible to become an expert in machine learning without writing any GPU code, building intuition is challenging when you're only working through layers of abstraction. Additionally, as models grow in complexity, the need for developers to write efficient, high-performance kernels becomes increasingly important to leverage the power of modern hardware.
 
-Whether you're new to GPU programming or have experience with CUDA, the following puzzles provide a straightforward way to learn on an Apple Silicon computer. In the following exercises, you'll use the `mx.fast.metal_kernel()` function from Apple's [mlx](https://github.com/ml-explore/mlx) framework, which allows you to write custom Metal kernels through a Python/C++ API. For verification purposes, I've created a wrapper class around `mx.fast.metal_kernel()` called `MetalKernel`, but the interface remains identical.
+Whether you're new to GPU programming or have experience with CUDA, the following puzzles provide a straightforward way to learn on an Apple Silicon computer. In the following exercises, you'll use the `mx.fast.metal_kernel()` function from Apple's [mlx](https://github.com/ml-explore/mlx) framework, which allows you to write custom Metal kernels through a Python/C++ API. For verification purposes, I've created a wrapper class around `mx.fast.metal_kernel()` called `MetalKernel`, which supplies the kernel definition to MLX.
 
 If you're interested in more material, check out the [MLX Custom Metal Kernels Documentation](https://ml-explore.github.io/mlx/build/html/dev/custom_metal_kernels.html) and the [Metal Shading Language specification](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf).
 
+## Start here
+
+Use an Apple silicon Mac. This checkout was tested with native Python 3.12 and MLX 0.32.5. From the repository directory, create an environment and install the GPU runner. [MLX installation guide](https://ml-explore.github.io/mlx/build/html/install.html)
+
 ```sh
-pip install -qqq git+https://github.com/danoneata/chalk@srush-patch-1
-pip install mlx
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python metal_puzzles.py --list
+python metal_puzzles.py 1
 ```
 
-```python
-import mlx.core as mx
-from utils import MetalKernel, MetalProblem
+An untouched puzzle prints `Failed Tests.` with your output and the expected values. Open `metal_puzzles.py`, edit the `FILL ME IN` section in `map_test`, and rerun the last command. A passing case prints `Passed Tests!`. Omit the puzzle number to check all 17 cases.
+
+For interactive diagrams, use the notebook. Install its dependencies in the same environment, then run the cells in order. The script and notebook are separate workbooks, so pick one place to keep your answers.
+
+```sh
+python -m pip install -r requirements-notebook.txt
+python -m jupyter lab metal_puzzles.ipynb
 ```
+
+`problem.show()` uses a small Python simulator to draw memory accesses. It recognizes a subset of Metal syntax. If your kernel uses syntax it cannot draw, skip that call and run `problem.check()` to compile and execute the kernel on your GPU. After the puzzles, try the [experiments on strides, timing, and RMS normalization](MLX_NOTES.md).
 
 ## Puzzle 1: Map
 
@@ -56,7 +69,8 @@ problem = MetalProblem(
     map_test,
     [a], 
     output_shape,
-    grid=(SIZE,1,1), 
+    grid=(SIZE,1,1),
+    threadgroup=(SIZE,1,1),
     spec=map_spec
 )
 problem.show()
@@ -116,6 +130,7 @@ problem = MetalProblem(
     [a, b],
     output_shapes,
     grid=(SIZE,1,1),
+    threadgroup=(SIZE,1,1),
     spec=zip_spec
 )
 problem.show()
@@ -147,7 +162,7 @@ Implement a kernel that adds 10 to each position of `a` and stores it in `out`. 
 
 **Warning:** Be careful of out-of-bounds access.
 
-**Note:** You can append `_shape`, `_strides`, or `_ndim` to any input parameter to automatically add that data as a paramter to your kerenls. So, in the following puzzle you could use `a_shape`, `a_strides`, or `a_ndim`.
+**Note:** You can append `_shape`, `_strides`, or `_ndim` to any input parameter to automatically add that data as a parameter to your kernels. So, in the following puzzle you could use `a_shape`, `a_strides`, or `a_ndim`.
 
 ```python
 def map_guard_test(a: mx.array):
@@ -174,7 +189,8 @@ problem = MetalProblem(
     map_guard_test,
     [a], 
     output_shape,
-    grid=(8,1,1), 
+    grid=(8,1,1),
+    threadgroup=(8,1,1),
     spec=map_spec
 )
 problem.show()
@@ -232,7 +248,8 @@ problem = MetalProblem(
     map_2D_test,
     [a], 
     output_shape,
-    grid=(3,3,1), 
+    grid=(3,3,1),
+    threadgroup=(3,3,1),
     spec=map_spec
 )
 problem.show()
@@ -291,7 +308,8 @@ problem = MetalProblem(
     broadcast_test,
     [a, b], 
     output_shape,
-    grid=(3,3,1), 
+    grid=(3,3,1),
+    threadgroup=(3,3,1),
     spec=zip_spec
 )
 problem.show()
@@ -464,8 +482,8 @@ def shared_test(a: mx.array):
 
         if (i < a_shape[0]) {
             shared[local_i] = a[i];
-            threadgroup_barrier(mem_flags::mem_threadgroup);
         }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
 
         // FILL ME IN (roughly 1-3 lines)
     """
@@ -763,21 +781,21 @@ Yours: array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], dtype=float32)
 Spec : array([14, 20, 26, 32, 38, 44, 50, 56, 62, 68, 74, 80, 41, 14, 0], dtype=float32)
 ```
 
-## Puzzle 12: Prefix Sum
+## Puzzle 12: Threadgroup Sum
 
 Implement a kernel that computes a sum over `a` and stores it in `out`. If the size of `a` is greater than the threadgroup size, only store the sum of each threadgroup.
 
-We will do this using the [parallel prefix sum](https://en.wikipedia.org/wiki/Prefix_sum#Parallel_algorithms) algorithm in `threadgroup` memory. In each step, the algorithm will sum half of the remaining elements together.
+We will do this using a tree reduction in `threadgroup` memory. In each step, the algorithm will sum half of the remaining elements together.
 
 ```python
 THREADGROUP_MEM_SIZE = 8
-def prefix_sum_spec(a: mx.array):
+def threadgroup_sum_spec(a: mx.array):
     out = mx.zeros((a.shape[0] + THREADGROUP_MEM_SIZE - 1) // THREADGROUP_MEM_SIZE)
     for j, i in enumerate(range(0, a.shape[-1], THREADGROUP_MEM_SIZE)):
         out[j] = a[i : i + THREADGROUP_MEM_SIZE].sum()
     return out
 
-def prefix_sum_test(a: mx.array):
+def threadgroup_sum_test(a: mx.array):
     header = """
         constant uint THREADGROUP_MEM_SIZE = 8;
     """
@@ -790,7 +808,7 @@ def prefix_sum_test(a: mx.array):
     """
 
     kernel = MetalKernel(
-        name="prefix_sum",
+        name="threadgroup_sum",
         input_names=["a"],
         output_names=["out"],
         header=header,
@@ -805,19 +823,19 @@ a = mx.arange(SIZE)
 output_shape = (1,)
 
 problem = MetalProblem(
-    "Prefix Sum (Simple)",
-    prefix_sum_test,
+    "Threadgroup Sum (Simple)",
+    threadgroup_sum_test,
     [a], 
     output_shape,
     grid=(8,1,1), 
     threadgroup=(8,1,1),
-    spec=prefix_sum_spec
+    spec=threadgroup_sum_spec
 )
 problem.show()
 ```
 
 ```
-# Prefix Sum (Simple)
+# Threadgroup Sum (Simple)
  
    Score (Max Per Thread):
    |  Global Reads | Global Writes |  Shared Reads | Shared Writes |
@@ -843,19 +861,19 @@ a = mx.arange(SIZE)
 output_shape = (2,)
 
 problem = MetalProblem(
-    "Prefix Sum (Full)",
-    prefix_sum_test,
+    "Threadgroup Sum (Full)",
+    threadgroup_sum_test,
     [a], 
     output_shape,
     grid=(16,1,1), 
     threadgroup=(8,1,1),
-    spec=prefix_sum_spec
+    spec=threadgroup_sum_spec
 )
 problem.show()
 ```
 
 ```
-# Prefix Sum (Full)
+# Threadgroup Sum (Full)
  
    Score (Max Per Thread):
    |  Global Reads | Global Writes |  Shared Reads | Shared Writes |
@@ -876,7 +894,7 @@ Spec : array([28, 77], dtype=float32)
 
 ## Puzzle 13: Axis Sum
 
-Implement a kernel that computes the sum over each column in the input array `a` and stores it in `out`.
+Implement a kernel that computes the sum along each row in the input array `a` and stores it in `out`.
 
 ```python
 THREADGROUP_MEM_SIZE = 8
@@ -1087,7 +1105,8 @@ Spec : array([[  140,   364,   588,   812,  1036,  1260,  1484,  1708]
 A useful resource when writing Metal code is the Metal Debugger in Xcode. You can capture GPU work from any kernel by setting the environment variable `MTL_CAPTURE_ENABLED=1`. This will generate a `.gputrace` file, which you can open in Xcode by running:
 
 ```sh
-open custom_kernel.gputrace
+MTL_CAPTURE_ENABLED=1 python metal_puzzles.py 1
+open custom_kernel_map.gputrace
 ```
 
 Once opened you'll be able to profile the GPU trace to view its performance. Here is a basic guide to locate the kernel debugger and view kernel statistics. 

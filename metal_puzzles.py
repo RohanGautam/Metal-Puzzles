@@ -1,20 +1,22 @@
+import argparse
+
 import mlx.core as mx
 from utils import MetalProblem, MetalKernel
 
 ############################################################
 ### Puzzle 1: Map
 ############################################################
-# Implement a "kernel" (GPU function) that adds 10 to each 
-# position of the array `a` and stores it in the array `out`. 
+# Implement a "kernel" (GPU function) that adds 10 to each
+# position of the array `a` and stores it in the array `out`.
 # You have 1 thread per position.
-# 
-# Note: The `source` string below is the body of your Metal kernel, the 
-# function signature with be automatically generated for you. Below you'll 
-# notice the `input_names` and `output_names` parameters. These define the 
+#
+# Note: The `source` string below is the body of your Metal kernel, the
+# function signature with be automatically generated for you. Below you'll
+# notice the `input_names` and `output_names` parameters. These define the
 # parameters for your Metal kernel.
-# 
+#
 # Tip: If you need a tool for debugging your kernel read the Metal Debugger
-# section at the bottom of the README. Also, you can print out the generated 
+# section at the bottom of the README. Also, you can print out the generated
 # Metal kernel by setting the environment variable `VERBOSE=1`.
 
 def map_spec(a: mx.array):
@@ -35,27 +37,28 @@ def map_test(a: mx.array):
 
     return kernel
 
-SIZE = 4
-a = mx.arange(SIZE)
-output_shape = (SIZE,)
 
-problem = MetalProblem(
-    "Map",
-    map_test,
-    [a], 
-    output_shape,
-    grid=(SIZE,1,1), 
-    spec=map_spec
-)
+def cases_map():
+    SIZE = 4
+    a = mx.arange(SIZE)
+    output_shape = (SIZE,)
 
-problem.show()
+    problem = MetalProblem(
+        "Map",
+        map_test,
+        [a],
+        output_shape,
+        grid=(SIZE,1,1),
+        threadgroup=(SIZE,1,1),
+        spec=map_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 2: Zip
 ############################################################
-# Implement a kernel that takes two arrays `a` and `b`, adds each 
+# Implement a kernel that takes two arrays `a` and `b`, adds each
 # element together, and stores the result in an output array `out`.
 # You have 1 thread per position.
 
@@ -77,35 +80,36 @@ def zip_test(a: mx.array, b: mx.array):
 
     return kernel
 
-SIZE = 4
-a = mx.arange(SIZE)
-b = mx.arange(SIZE)
-output_shapes = (SIZE,)
 
-problem = MetalProblem(
-    "Zip",
-    zip_test,
-    [a, b],
-    output_shapes,
-    grid=(SIZE,1,1),
-    spec=zip_spec
-)
+def cases_zip():
+    SIZE = 4
+    a = mx.arange(SIZE)
+    b = mx.arange(SIZE)
+    output_shapes = (SIZE,)
 
-problem.show()
+    problem = MetalProblem(
+        "Zip",
+        zip_test,
+        [a, b],
+        output_shapes,
+        grid=(SIZE,1,1),
+        threadgroup=(SIZE,1,1),
+        spec=zip_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 3: Guard
 ############################################################
-# Implement a kernel that adds 10 to each position of `a` and 
+# Implement a kernel that adds 10 to each position of `a` and
 # stores it in `out`. You have more threads than positions.
 #
 # Warning: Be careful of out-of-bounds access.
-# 
-# Note: You can append `_shape`, `_strides`, or `_ndim` to any 
-# input parameter to automatically add that data as a paramter 
-# to your kerenls. So, in the following puzzle you could use 
+#
+# Note: You can append `_shape`, `_strides`, or `_ndim` to any
+# input parameter to automatically add that data as a parameter
+# to your kernels. So, in the following puzzle you could use
 # `a_shape`, `a_strides`, or `a_ndim`.
 
 def map_guard_test(a: mx.array):
@@ -123,31 +127,32 @@ def map_guard_test(a: mx.array):
 
     return kernel
 
-SIZE = 4
-a = mx.arange(SIZE)
-output_shape = (SIZE,)
 
-problem = MetalProblem(
-    "Guard",
-    map_guard_test,
-    [a], 
-    output_shape,
-    grid=(8,1,1), 
-    spec=map_spec
-)
+def cases_map_guard():
+    SIZE = 4
+    a = mx.arange(SIZE)
+    output_shape = (SIZE,)
 
-problem.show()
+    problem = MetalProblem(
+        "Guard",
+        map_guard_test,
+        [a],
+        output_shape,
+        grid=(8,1,1),
+        threadgroup=(8,1,1),
+        spec=map_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 4: Map 2D
 ############################################################
-# Implement a kernel that adds 10 to each position of `a` and 
-# stores it in `out`. Input `a` is 2D and square. You have more 
+# Implement a kernel that adds 10 to each position of `a` and
+# stores it in `out`. Input `a` is 2D and square. You have more
 # threads than positions.
-# 
-# Note: All memory in Metal is represented as a 1D array, so 
+#
+# Note: All memory in Metal is represented as a 1D array, so
 # direct 2D indexing is not supported.
 
 def map_2D_test(a: mx.array):
@@ -166,27 +171,28 @@ def map_2D_test(a: mx.array):
 
     return kernel
 
-SIZE = 2
-a = mx.arange(SIZE * SIZE).reshape((SIZE, SIZE))
-output_shape = (SIZE, SIZE)
 
-problem = MetalProblem(
-    "Map 2D",
-    map_2D_test,
-    [a], 
-    output_shape,
-    grid=(3,3,1), 
-    spec=map_spec
-)
+def cases_map_2D():
+    SIZE = 2
+    a = mx.arange(SIZE * SIZE).reshape((SIZE, SIZE))
+    output_shape = (SIZE, SIZE)
 
-problem.show()
+    problem = MetalProblem(
+        "Map 2D",
+        map_2D_test,
+        [a],
+        output_shape,
+        grid=(3,3,1),
+        threadgroup=(3,3,1),
+        spec=map_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 5: Broadcast
 ############################################################
-# Implement a kernel that adds `a` and `b` and stores it in `out`. 
+# Implement a kernel that adds `a` and `b` and stores it in `out`.
 # Inputs `a` and `b` are arrays. You have more threads than positions.
 
 def broadcast_test(a: mx.array, b: mx.array):
@@ -205,35 +211,36 @@ def broadcast_test(a: mx.array, b: mx.array):
 
     return kernel
 
-SIZE = 2
-a = mx.arange(SIZE).reshape(SIZE, 1)
-b = mx.arange(SIZE).reshape(1, SIZE)
-output_shape = (SIZE, SIZE)
 
-problem = MetalProblem(
-    "Broadcast",
-    broadcast_test,
-    [a, b], 
-    output_shape,
-    grid=(3,3,1), 
-    spec=zip_spec
-)
+def cases_broadcast():
+    SIZE = 2
+    a = mx.arange(SIZE).reshape(SIZE, 1)
+    b = mx.arange(SIZE).reshape(1, SIZE)
+    output_shape = (SIZE, SIZE)
 
-problem.show()
+    problem = MetalProblem(
+        "Broadcast",
+        broadcast_test,
+        [a, b],
+        output_shape,
+        grid=(3,3,1),
+        threadgroup=(3,3,1),
+        spec=zip_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 6: Threadgroups
 ############################################################
-# Implement a kernel that adds 10 to each position of `a` and 
-# stores it in `out`. You have fewer threads per threadgroup 
+# Implement a kernel that adds 10 to each position of `a` and
+# stores it in `out`. You have fewer threads per threadgroup
 # than the size of `a`, but more threads than positions.
 #
-# Note: A threadgroup is simply a group of threads within the 
-# thread grid. The number of threads per threadgroup is limited 
-# to a defined number, but we can have multiple different 
-# threadgroups. The Metal parameter `threadgroup_position_in_grid` 
+# Note: A threadgroup is simply a group of threads within the
+# thread grid. The number of threads per threadgroup is limited
+# to a defined number, but we can have multiple different
+# threadgroups. The Metal parameter `threadgroup_position_in_grid`
 # tells us what threadgroup we are currently in.
 
 def map_threadgroup_test(a: mx.array):
@@ -251,29 +258,29 @@ def map_threadgroup_test(a: mx.array):
 
     return kernel
 
-SIZE = 9
-a = mx.arange(SIZE)
-output_shape = (SIZE,)
 
-problem = MetalProblem(
-    "Threadgroups",
-    map_threadgroup_test,
-    [a], 
-    output_shape,
-    grid=(12,1,1), 
-    threadgroup=(4,1,1),
-    spec=map_spec
-)
+def cases_map_threadgroup():
+    SIZE = 9
+    a = mx.arange(SIZE)
+    output_shape = (SIZE,)
 
-problem.show()
+    problem = MetalProblem(
+        "Threadgroups",
+        map_threadgroup_test,
+        [a],
+        output_shape,
+        grid=(12,1,1),
+        threadgroup=(4,1,1),
+        spec=map_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 7: Threadgroups 2D
 ############################################################
-# Implement the same kernel in 2D.  You have fewer threads per 
-# threadgroup than the size of `a` in both directions, but more 
+# Implement the same kernel in 2D.  You have fewer threads per
+# threadgroup than the size of `a` in both directions, but more
 # threads than positions in the grid.
 
 def map_threadgroup_2D_test(a: mx.array):
@@ -291,45 +298,45 @@ def map_threadgroup_2D_test(a: mx.array):
 
     return kernel
 
-SIZE = 5
-a = mx.ones((SIZE, SIZE))
-output_shape = (SIZE, SIZE)
 
-problem = MetalProblem(
-    "Threadgroups 2D",
-    map_threadgroup_2D_test,
-    [a], 
-    output_shape,
-    grid=(6,6,1), 
-    threadgroup=(3,3,1),
-    spec=map_spec
-)
+def cases_map_threadgroup_2D():
+    SIZE = 5
+    a = mx.ones((SIZE, SIZE))
+    output_shape = (SIZE, SIZE)
 
-problem.show()
+    problem = MetalProblem(
+        "Threadgroups 2D",
+        map_threadgroup_2D_test,
+        [a],
+        output_shape,
+        grid=(6,6,1),
+        threadgroup=(3,3,1),
+        spec=map_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 8: Threadgroup Memory
 ############################################################
-# Implement a kernel that adds 10 to each position of `a` and 
-# stores it in `out`. You have fewer threads per block than 
+# Implement a kernel that adds 10 to each position of `a` and
+# stores it in `out`. You have fewer threads per block than
 # the size of `a`.
-# 
-# Warning: Each threadgroup can only have a *constant* amount 
-# of threadgroup memory that the threads can read and write to. 
-# After writing to threadgroup memory, you need to call 
-# `threadgroup_barrier(mem_flags::mem_threadgroup)` to ensure 
-# that threads are synchronized. In this puzzle we add the `header` 
-# variable as a new parameter to the `MetalKernel` object, which 
-# simply defines values outside of the kernel body (often used 
+#
+# Warning: Each threadgroup can only have a *constant* amount
+# of threadgroup memory that the threads can read and write to.
+# After writing to threadgroup memory, you need to call
+# `threadgroup_barrier(mem_flags::mem_threadgroup)` to ensure
+# that threads are synchronized. In this puzzle we add the `header`
+# variable as a new parameter to the `MetalKernel` object, which
+# simply defines values outside of the kernel body (often used
 # for header imports).
 #
-# For more information read section 4.4 "Threadgroup Address Space" 
-# and section 6.9 "Synchronization and SIMD-Group Functions" in the 
+# For more information read section 4.4 "Threadgroup Address Space"
+# and section 6.9 "Synchronization and SIMD-Group Functions" in the
 # Metal Shading Language Specification.
 #
-# (This example does not really need threadgroup memory or synchronization, 
+# (This example does not really need threadgroup memory or synchronization,
 # but it's a demo.)
 
 def shared_test(a: mx.array):
@@ -344,8 +351,8 @@ def shared_test(a: mx.array):
 
         if (i < a_shape[0]) {
             shared[local_i] = a[i];
-            threadgroup_barrier(mem_flags::mem_threadgroup);
         }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
 
         // FILL ME IN (roughly 1-3 lines)
     """
@@ -360,35 +367,35 @@ def shared_test(a: mx.array):
 
     return kernel
 
-SIZE = 8
-a = mx.ones(SIZE)
-output_shape = (SIZE,)
 
-problem = MetalProblem(
-    "Threadgroup Memory",
-    shared_test,
-    [a], 
-    output_shape,
-    grid=(SIZE,1,1), 
-    threadgroup=(4,1,1),
-    spec=map_spec
-)
+def cases_shared():
+    SIZE = 8
+    a = mx.ones(SIZE)
+    output_shape = (SIZE,)
 
-problem.show()
+    problem = MetalProblem(
+        "Threadgroup Memory",
+        shared_test,
+        [a],
+        output_shape,
+        grid=(SIZE,1,1),
+        threadgroup=(4,1,1),
+        spec=map_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 9: Pooling
 ############################################################
-# Implement a kernel that sums together the last 3 position of 
-# `a` and stores it in `out`. You have 1 thread per position. 
-# 
+# Implement a kernel that sums together the last 3 position of
+# `a` and stores it in `out`. You have 1 thread per position.
+#
 # Note: `threadgroup` memory is often faster than sharing data
-# in `device` memory because it is located closer the the GPU's 
-# compute units. Be careful of uncessary reads and writes from 
-# global parameters (`a` and `out`), since their data is stored 
-# in `device` memory. You only need 1 global read and 1 global 
+# in `device` memory because it is located closer the the GPU's
+# compute units. Be careful of uncessary reads and writes from
+# global parameters (`a` and `out`), since their data is stored
+# in `device` memory. You only need 1 global read and 1 global
 # write per thread.
 #
 # Tip: Remember to be careful about syncing.
@@ -421,33 +428,33 @@ def pooling_test(a: mx.array):
 
     return kernel
 
-SIZE = 8
-a = mx.arange(SIZE)
-output_shape = (SIZE,)
 
-problem = MetalProblem(
-    "Pooling",
-    pooling_test,
-    [a], 
-    output_shape,
-    grid=(SIZE,1,1), 
-    threadgroup=(SIZE,1,1),
-    spec=pooling_spec
-)
+def cases_pooling():
+    SIZE = 8
+    a = mx.arange(SIZE)
+    output_shape = (SIZE,)
 
-problem.show()
+    problem = MetalProblem(
+        "Pooling",
+        pooling_test,
+        [a],
+        output_shape,
+        grid=(SIZE,1,1),
+        threadgroup=(SIZE,1,1),
+        spec=pooling_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 10: Dot Product
 ############################################################
 # Implement a kernel that computes the dot product of `a` and `b`
-# and stores it in `out`. You have 1 thread per position. You only 
+# and stores it in `out`. You have 1 thread per position. You only
 # need 2 global reads and 1 global write per thread.
 #
-# Note: For this problem you don't need to worry about number 
-# of reads to the `threadgroup` memory. We will handle that 
+# Note: For this problem you don't need to worry about number
+# of reads to the `threadgroup` memory. We will handle that
 # challenge later.
 
 def dot_spec(a: mx.array, b: mx.array):
@@ -475,30 +482,30 @@ def dot_test(a: mx.array, b: mx.array):
 
     return kernel
 
-SIZE = 8
-a = mx.arange(SIZE, dtype=mx.float32)
-b = mx.arange(SIZE, dtype=mx.float32)
-output_shape = (1,)
 
-problem = MetalProblem(
-    "Dot Product",
-    dot_test,
-    [a, b], 
-    output_shape,
-    grid=(SIZE,1,1), 
-    threadgroup=(SIZE,1,1),
-    spec=dot_spec
-)
+def cases_dot():
+    SIZE = 8
+    a = mx.arange(SIZE, dtype=mx.float32)
+    b = mx.arange(SIZE, dtype=mx.float32)
+    output_shape = (1,)
 
-problem.show()
+    problem = MetalProblem(
+        "Dot Product",
+        dot_test,
+        [a, b],
+        output_shape,
+        grid=(SIZE,1,1),
+        threadgroup=(SIZE,1,1),
+        spec=dot_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 11: 1D Convolution
 ############################################################
-# Implement a kernel that computes a 1D convolution between `a` 
-# and `b` and stores it in `out`. You need to handle the general 
+# Implement a kernel that computes a 1D convolution between `a`
+# and `b` and stores it in `out`. You need to handle the general
 # case. You only need 2 global reads and 1 global write per thread.
 
 def conv_spec(a: mx.array, b: mx.array):
@@ -530,65 +537,63 @@ def conv_test(a: mx.array, b: mx.array):
 
     return kernel
 
-# Test 1
-SIZE = 6
-CONV = 3
-a = mx.arange(SIZE, dtype=mx.float32)
-b = mx.arange(CONV, dtype=mx.float32)
-output_shape = (SIZE,)
 
-problem = MetalProblem(
-    "1D Conv (Simple)",
-    conv_test,
-    [a, b], 
-    output_shape,
-    grid=(8,1,1), 
-    threadgroup=(8,1,1),
-    spec=conv_spec
-)
+def cases_conv():
+    # Test 1
+    SIZE = 6
+    CONV = 3
+    a = mx.arange(SIZE, dtype=mx.float32)
+    b = mx.arange(CONV, dtype=mx.float32)
+    output_shape = (SIZE,)
 
-problem.show()
+    problem = MetalProblem(
+        "1D Conv (Simple)",
+        conv_test,
+        [a, b],
+        output_shape,
+        grid=(8,1,1),
+        threadgroup=(8,1,1),
+        spec=conv_spec
+    )
 
-problem.check()
+    yield problem
 
-# Test 2
-a = mx.arange(15, dtype=mx.float32)
-b = mx.arange(4, dtype=mx.float32)
-output_shape = (15,)
+    # Test 2
+    a = mx.arange(15, dtype=mx.float32)
+    b = mx.arange(4, dtype=mx.float32)
+    output_shape = (15,)
 
-problem = MetalProblem(
-    "1D Conv (Full)",
-    conv_test,
-    [a, b], 
-    output_shape,
-    grid=(16,1,1), 
-    threadgroup=(8,1,1),
-    spec=conv_spec
-)
+    problem = MetalProblem(
+        "1D Conv (Full)",
+        conv_test,
+        [a, b],
+        output_shape,
+        grid=(16,1,1),
+        threadgroup=(8,1,1),
+        spec=conv_spec
+    )
 
-problem.show()
-
-problem.check()
+    yield problem
 
 ############################################################
-### Puzzle 12: Prefix Sum
+### Puzzle 12: Threadgroup Sum
 ############################################################
-# Implement a kernel that computes a sum over `a` and stores it 
-# in `out`. If the size of `a` is greater than the threadgroup 
+# Implement a kernel that computes a sum over `a` and stores it
+# in `out`. If the size of `a` is greater than the threadgroup
 # size, only store the sum of each threadgroup.
-# 
-# We will do this using the parallel prefix sum algorithm in 
-# `threadgroup` memory. In each step, the algorithm will sum 
+#
+# We will do this using a tree reduction in
+# `threadgroup` memory. In each step, the algorithm will sum
 # half of the remaining elements together.
 
 THREADGROUP_MEM_SIZE = 8
-def prefix_sum_spec(a: mx.array):
+def threadgroup_sum_spec(a: mx.array):
     out = mx.zeros((a.shape[0] + THREADGROUP_MEM_SIZE - 1) // THREADGROUP_MEM_SIZE)
     for j, i in enumerate(range(0, a.shape[-1], THREADGROUP_MEM_SIZE)):
         out[j] = a[i : i + THREADGROUP_MEM_SIZE].sum()
     return out
 
-def prefix_sum_test(a: mx.array):
+def threadgroup_sum_test(a: mx.array):
     header = """
         constant uint THREADGROUP_MEM_SIZE = 8;
     """
@@ -601,7 +606,7 @@ def prefix_sum_test(a: mx.array):
     """
 
     kernel = MetalKernel(
-        name="prefix_sum",
+        name="threadgroup_sum",
         input_names=["a"],
         output_names=["out"],
         header=header,
@@ -610,48 +615,46 @@ def prefix_sum_test(a: mx.array):
 
     return kernel
 
-# Test 1
-SIZE = 8
-a = mx.arange(SIZE)
-output_shape = (1,)
 
-problem = MetalProblem(
-    "Prefix Sum (Simple)",
-    prefix_sum_test,
-    [a], 
-    output_shape,
-    grid=(8,1,1), 
-    threadgroup=(8,1,1),
-    spec=prefix_sum_spec
-)
+def cases_threadgroup_sum():
+    # Test 1
+    SIZE = 8
+    a = mx.arange(SIZE)
+    output_shape = (1,)
 
-problem.show()
+    problem = MetalProblem(
+        "Threadgroup Sum (Simple)",
+        threadgroup_sum_test,
+        [a],
+        output_shape,
+        grid=(8,1,1),
+        threadgroup=(8,1,1),
+        spec=threadgroup_sum_spec
+    )
 
-problem.check()
+    yield problem
 
-# Test 2
-SIZE = 15
-a = mx.arange(SIZE)
-output_shape = (2,)
+    # Test 2
+    SIZE = 15
+    a = mx.arange(SIZE)
+    output_shape = (2,)
 
-problem = MetalProblem(
-    "Prefix Sum (Full)",
-    prefix_sum_test,
-    [a], 
-    output_shape,
-    grid=(16,1,1), 
-    threadgroup=(8,1,1),
-    spec=prefix_sum_spec
-)
+    problem = MetalProblem(
+        "Threadgroup Sum (Full)",
+        threadgroup_sum_test,
+        [a],
+        output_shape,
+        grid=(16,1,1),
+        threadgroup=(8,1,1),
+        spec=threadgroup_sum_spec
+    )
 
-problem.show()
-
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 13: Axis Sum
 ############################################################
-# Implement a kernel that computes the sum over each column 
+# Implement a kernel that computes the sum along each row
 # in the input array `a` and stores it in `out`.
 
 THREADGROUP_MEM_SIZE = 8
@@ -684,37 +687,37 @@ def axis_sum_test(a: mx.array):
 
     return kernel
 
-BATCH = 4
-SIZE = 6
-a = mx.arange(BATCH * SIZE).reshape((BATCH, SIZE))
-output_shape = (BATCH, 1)
 
-problem = MetalProblem(
-    "Axis Sum",
-    axis_sum_test,
-    [a], 
-    output_shape,
-    grid=(8,BATCH,1), 
-    threadgroup=(8,1,1),
-    spec=axis_sum_spec
-)
+def cases_axis_sum():
+    BATCH = 4
+    SIZE = 6
+    a = mx.arange(BATCH * SIZE).reshape((BATCH, SIZE))
+    output_shape = (BATCH, 1)
 
-problem.show()
+    problem = MetalProblem(
+        "Axis Sum",
+        axis_sum_test,
+        [a],
+        output_shape,
+        grid=(8,BATCH,1),
+        threadgroup=(8,1,1),
+        spec=axis_sum_spec
+    )
 
-problem.check()
+    yield problem
 
 ############################################################
 ### Puzzle 14: Matrix Multiply!
 ############################################################
 # Implement a kernel that multiplies square matrices `a` and `b`
 # and stores the result in `out`.
-# 
-# Tip: The most efficient algorithm will copy a block of data into 
-# `threadgroup` memory before computing each of the individual 
-# row-column dot products. This is straightforward if the matrix fits 
-# entirely in `threadgroup` memory (start by implementing that case first). 
-# Then, modify your code to compute partial dot products and iteratively 
-# move portions of the matrix into `threadgroup` memory. You should be 
+#
+# Tip: The most efficient algorithm will copy a block of data into
+# `threadgroup` memory before computing each of the individual
+# row-column dot products. This is straightforward if the matrix fits
+# entirely in `threadgroup` memory (start by implementing that case first).
+# Then, modify your code to compute partial dot products and iteratively
+# move portions of the matrix into `threadgroup` memory. You should be
 # able to handle the hard test in 6 device memory reads.
 
 def matmul_spec(a: mx.array, b: mx.array):
@@ -747,42 +750,79 @@ def matmul_test(a: mx.array, b: mx.array):
 
     return kernel
 
-# Test 1
-SIZE = 2
-a = mx.arange(SIZE * SIZE, dtype=mx.float32).reshape((SIZE, SIZE))
-b = mx.arange(SIZE * SIZE, dtype=mx.float32).reshape((SIZE, SIZE)).T
-output_shape = (SIZE, SIZE)
 
-problem = MetalProblem(
-    "Matmul (Simple)",
-    matmul_test,
-    [a, b], 
-    output_shape,
-    grid=(3,3,1), 
-    threadgroup=(3,3,1),
-    spec=matmul_spec
-)
+def cases_matmul():
+    # Test 1
+    SIZE = 2
+    a = mx.arange(SIZE * SIZE, dtype=mx.float32).reshape((SIZE, SIZE))
+    b = mx.arange(SIZE * SIZE, dtype=mx.float32).reshape((SIZE, SIZE)).T
+    output_shape = (SIZE, SIZE)
 
-problem.show()
+    problem = MetalProblem(
+        "Matmul (Simple)",
+        matmul_test,
+        [a, b],
+        output_shape,
+        grid=(3,3,1),
+        threadgroup=(3,3,1),
+        spec=matmul_spec
+    )
 
-problem.check()
+    yield problem
 
-# Test 2
-SIZE = 8
-a = mx.arange(SIZE * SIZE, dtype=mx.float32).reshape((SIZE, SIZE))
-b = mx.arange(SIZE * SIZE, dtype=mx.float32).reshape((SIZE, SIZE)).T
-output_shape = (SIZE, SIZE)
+    # Test 2
+    SIZE = 8
+    a = mx.arange(SIZE * SIZE, dtype=mx.float32).reshape((SIZE, SIZE))
+    b = mx.arange(SIZE * SIZE, dtype=mx.float32).reshape((SIZE, SIZE)).T
+    output_shape = (SIZE, SIZE)
 
-problem = MetalProblem(
-    "Matmul (Full)",
-    matmul_test,
-    [a, b], 
-    output_shape,
-    grid=(9,9,1), 
-    threadgroup=(3,3,1),
-    spec=matmul_spec
-)
+    problem = MetalProblem(
+        "Matmul (Full)",
+        matmul_test,
+        [a, b],
+        output_shape,
+        grid=(9,9,1),
+        threadgroup=(3,3,1),
+        spec=matmul_spec
+    )
 
-problem.show()
+    yield problem
 
-problem.check()
+
+PUZZLES = [
+    ("Map", cases_map),
+    ("Zip", cases_zip),
+    ("Guard", cases_map_guard),
+    ("Map 2D", cases_map_2D),
+    ("Broadcast", cases_broadcast),
+    ("Threadgroups", cases_map_threadgroup),
+    ("Threadgroups 2D", cases_map_threadgroup_2D),
+    ("Threadgroup Memory", cases_shared),
+    ("Pooling", cases_pooling),
+    ("Dot Product", cases_dot),
+    ("1D Convolution", cases_conv),
+    ("Threadgroup Sum", cases_threadgroup_sum),
+    ("Axis Sum", cases_axis_sum),
+    ("Matrix Multiply", cases_matmul),
+]
+
+def main():
+    parser = argparse.ArgumentParser(description="Check Metal puzzles on the GPU.")
+    parser.add_argument("puzzle", type=int, nargs="?", choices=range(1, len(PUZZLES) + 1),
+                        help="puzzle number (default: all puzzles)")
+    parser.add_argument("--list", action="store_true", help="list the puzzles")
+    args = parser.parse_args()
+    passed = True
+    for number, (title, cases) in enumerate(PUZZLES, 1):
+        if args.list:
+            print(f"{number:2}. {title}")
+        elif args.puzzle is None or number == args.puzzle:
+            for problem in cases():
+                print(f"Puzzle {number} — {problem.name}", flush=True)
+                if not problem.check():
+                    passed = False
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

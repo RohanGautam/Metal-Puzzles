@@ -1,0 +1,3 @@
+-r requirements.txt
+jupyterlab==4.6.6
+chalk-diagrams @ git+https://github.com/danoneata/chalk@2cd37d0d4638deb4cb448c4f8cf2b4804c9d08f5
